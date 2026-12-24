@@ -175,7 +175,9 @@ Then run the [quickstart smoke test](#2-submit-a-signed-job) against
 The service is described in [`.railway/railway.ts`](.railway/railway.ts)
 ([Infrastructure as Code](https://docs.railway.com/infrastructure-as-code); `railway.json` is
 deprecated and unavailable to new services): Dockerfile build, `/readyz` health check, one
-replica in Amsterdam, always restarted, never put to sleep, 2 jobs at a time within 2 vCPU /
+replica in Amsterdam, always restarted (`restartPolicyType: ALWAYS`, which
+[requires a paid Railway plan](https://docs.railway.com/deployments/restart-policy#plan-limitations)),
+never put to sleep, 2 jobs at a time within 2 vCPU /
 1 GB. Deploying a fork? Change the repository in that file first.
 
 1. Install the [Railway CLI](https://docs.railway.com/cli), then `pnpm install`,

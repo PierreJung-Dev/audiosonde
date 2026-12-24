@@ -226,6 +226,7 @@ export class JobRunner {
       secret: this.config.signingSecret,
       policy: this.policy,
       baseDelayMs: this.callbackBaseDelayMs,
+      headers: job.callback.headers,
     });
     this.metrics?.callbackOutcome(outcome.delivered);
     if (outcome.delivered) {

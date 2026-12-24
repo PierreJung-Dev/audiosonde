@@ -21,6 +21,8 @@ export interface DispatchOptions {
   readonly policy: AddressPolicy;
   readonly attempts?: number;
   readonly baseDelayMs?: number;
+  /** Caller-provided headers. Secrets: never log them. */
+  readonly headers?: Readonly<Record<string, string>> | undefined;
 }
 
 export interface DispatchOutcome {
@@ -57,6 +59,7 @@ export async function dispatchCallback(
           'x-audiosonde-signature': signPayload(options.secret, rawBody),
         },
         body: rawBody,
+        ...(options.headers !== undefined ? { originHeaders: options.headers } : {}),
       });
       response.stream.resume(); // drain; the body is irrelevant
       lastStatus = response.statusCode;

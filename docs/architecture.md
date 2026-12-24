@@ -67,7 +67,8 @@ error (never a silent hang). Defaults, all overridable by env:
 - **Untrusted input discipline**: magic-bytes detection (never trust extension or
   content-type headers), size caps before and during streaming, decode inside ffmpeg (kept updated in the
   image), tmp dirs per job with cleanup on all paths.
-- **No secrets in results**: signed URLs are never echoed back in callbacks or logs.
+- **No secrets in results**: signed URLs and `callback.headers` are never echoed back in
+  callbacks or logs; `callback.headers` never follow a redirect to another origin.
 
 ## Sizing
 

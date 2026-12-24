@@ -20,6 +20,8 @@ declare module 'fastify' {
 export interface ServerDeps {
   config: Config;
   loggerEnabled?: boolean;
+  /** Redirect log lines (tests assert on what is, and is not, logged). */
+  logStream?: { write(line: string): void };
   /** Override binary resolution (tests inject a fake report). */
   resolveBinaries?: () => Promise<BinaryReport>;
   /**
@@ -43,7 +45,7 @@ export interface ServerDeps {
 export function buildServer(deps: ServerDeps): FastifyInstance {
   const { config } = deps;
   const app = Fastify({
-    logger: deps.loggerEnabled ?? true,
+    logger: deps.logStream !== undefined ? { stream: deps.logStream } : (deps.loggerEnabled ?? true),
     bodyLimit: 1024 * 1024,
   });
 
