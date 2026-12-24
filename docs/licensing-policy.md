@@ -64,6 +64,7 @@ redistributed or shipped in any artifact.
 | typescript-eslint | npm (dev) | MIT | — | added (M0) |
 | @types/node | npm (dev) | MIT | — | added (M0) |
 | globals | npm (dev) | MIT | — | added (M0) |
+| railway | npm (dev) | MIT | — | types/DSL for `.railway/railway.ts`; not in the Docker image |
 | ffmpeg / ffprobe | binary (subprocess) | LGPL/GPL build | — | in image (M0); used M2/M3; no `--enable-nonfree` |
 | audiowaveform (BBC) | binary (subprocess) | GPL-3.0 | — | in image (M0) pinned `1.10.2`; used M4 |
 | essentia.js | npm/WASM | AGPL-3.0 | ⚠️ MTG model weights are NC — **code only, never the models** | added (M5): selected for bpm/key; runs in a worker thread since M6 |
