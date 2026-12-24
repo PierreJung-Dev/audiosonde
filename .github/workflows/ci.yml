@@ -18,7 +18,8 @@ permissions:
 jobs:
   check:
     name: lint · typecheck · test
-    runs-on: ubuntu-latest
+    # Pinned: the audiowaveform PPA has no package for Ubuntu 26.04 (now -latest).
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
