@@ -93,7 +93,10 @@ SIG=$(printf '%s.%s' "$T" "$BODY" | openssl dgst -sha256 -hmac "$SECRET" | sed '
 curl -i -X POST localhost:8080/v1/jobs -H "content-type: application/json" -H "x-audiosonde-signature: t=$T,v1=$SIG" -d "$BODY"
 ```
 
-You get `202 {"accepted":true,…}` immediately; seconds later the signed result JSON
+A malformed request answers `400`. Its `issues` detail helps debugging but is **not stable**:
+rely on the status code only.
+
+A valid one gets `202 {"accepted":true,…}` immediately; seconds later the signed result JSON
 (measurements, timings, `algoVersions`) lands on your callback URL. Everything else —
 transcode/peaks output slots, error taxonomy, callback shape, limits — is in
 [docs/contract.md](docs/contract.md). **Verify the callback signature** (same scheme, same

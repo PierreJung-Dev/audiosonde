@@ -78,6 +78,9 @@ Responses: `202 {"accepted": true, "jobId": …}` · `400` (schema) · `401` (si
 `422` (unsupported analysis / missing output slot) · `429` (over capacity, see below).
 Accepting a job does not guarantee success — failures are reported through the callback.
 
+Only the status code of a `400` is part of the contract: its `issues` detail (messages, codes,
+fields) is a debugging aid and may change at any time. Integers above 2^53 − 1 are refused.
+
 - **Analysis availability**: an analysis name the contract defines but this build does not
   yet implement is rejected with `422` (`analysis not available in this build: …`) — the
   engine never accepts work it cannot perform. The available set grows release by release.
