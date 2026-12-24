@@ -94,6 +94,26 @@ const callbackHeaders = z.unknown().transform((input, ctx): Record<string, strin
   return Object.fromEntries(entries) as Record<string, string>;
 });
 
+/**
+ * Loopback literals only: that traffic never leaves the machine. The production
+ * address policy refuses to dial them anyway, so this only serves local tests.
+ */
+const LOOPBACK_HOSTS = new Set(['127.0.0.1', '[::1]']);
+
+/** Whether secret headers may be sent to `raw` without crossing a network in clear. */
+function isConfidential(raw: string): boolean {
+  if (!URL.canParse(raw)) return false; // zod may run this on an already-rejected URL
+  const url = new URL(raw);
+  return url.protocol === 'https:' || (url.protocol === 'http:' && LOOPBACK_HOSTS.has(url.hostname));
+}
+
+const callbackSchema = z
+  .object({ url: httpUrl, headers: callbackHeaders.optional() })
+  .refine(({ url, headers }) => Object.keys(headers ?? {}).length === 0 || isConfidential(url), {
+    path: ['headers'],
+    message: 'require an https callback url',
+  });
+
 export const jobRequestSchema = z.object({
   jobId: z.string().min(1),
   source: z.object({
@@ -112,7 +132,7 @@ export const jobRequestSchema = z.object({
       peaks: peaksOutputSchema.optional(),
     })
     .optional(),
-  callback: z.object({ url: httpUrl, headers: callbackHeaders.optional() }),
+  callback: callbackSchema,
   limits: z
     .object({ timeoutMs: z.number().int().positive().optional() })
     .optional(),

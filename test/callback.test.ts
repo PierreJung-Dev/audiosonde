@@ -1,8 +1,19 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type * as Http from 'node:http';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { dispatchCallback } from '../src/pipeline/callback.js';
 import { verifySignature } from '../src/hmac.js';
 import { MockCaller, loopbackAllowedPolicy } from './mock-caller.js';
 import { TEST_SECRET } from './helpers.js';
+
+// "https" without certificates: same host and port, spoken in clear to the mock
+// caller. The code under test only sees https: URLs; no other test here uses one.
+vi.mock('node:https', async () => {
+  const { request } = await vi.importActual<typeof Http>('node:http');
+  return {
+    request: (url: URL, options: Http.RequestOptions, onResponse: (res: Http.IncomingMessage) => void) =>
+      request(new URL(url.href.replace(/^https:/, 'http:')), options, onResponse),
+  };
+});
 
 describe('dispatchCallback', () => {
   let caller: MockCaller;
@@ -107,6 +118,29 @@ describe('dispatchCallback', () => {
       expect(outcome.delivered).toBe(true);
       expect(otherOrigin.callbacks[0]?.headers).not.toHaveProperty('x-gateway-token');
     });
+
+    it('drops them on an https to http downgrade, same host and port', async () => {
+      const https = (path: string): string => caller.url(path).replace('http:', 'https:');
+      caller.redirect('/secure', https('/callback'), 307);
+      caller.redirect('/downgrade', caller.url('/callback'), 307);
+
+      await dispatchCallback(https('/secure'), { jobId: 'h5' }, { ...opts, headers });
+      expect(caller.callbacks[0]?.headers).toMatchObject(headers); // control: https to https keeps them
+      const outcome = await dispatchCallback(https('/downgrade'), { jobId: 'h6' }, { ...opts, headers });
+      expect(outcome.delivered).toBe(true);
+      expect(caller.callbacks[1]?.headers).not.toHaveProperty('x-gateway-token');
+    });
+
+    it.each(['x-audiosonde-signature', 'X-Audiosonde-Signature'])(
+      "the engine's signature wins over a caller-provided %s",
+      async (name) => {
+        // The schema refuses this name; this is the second line of defense.
+        await dispatchCallback(caller.url('/callback'), { jobId: 'h7' }, { ...opts, headers: { [name]: 'forged' } });
+        const received = caller.callbacks[0];
+        const signature = received?.headers['x-audiosonde-signature'] as string;
+        expect(verifySignature([TEST_SECRET], received?.rawBody ?? '', signature)).toEqual({ ok: true });
+      },
+    );
 
     it('does not restore them when the chain comes back', async () => {
       caller.redirect('/away', otherOrigin.url('/back'), 307);

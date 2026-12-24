@@ -141,8 +141,12 @@ the failures. Callers decide whether to retry the whole job.
 gateway in front of the caller requires.
 
 - At most 5 headers. Names start with `x-` (letters, digits, hyphens, 64 characters at most,
-  case-insensitive, no duplicates); values are 1 to 1024 printable ASCII characters.
+  case-insensitive); values are 1 to 1024 printable ASCII characters.
   `x-audiosonde-signature` is refused. Any violation is a `400`.
+- Two names that differ only by case are a `400`. A JSON key repeated verbatim is accepted, as
+  in any JSON object: the last one wins.
+- `callback.url` must then be `https`: over `http` the headers would travel in clear, so the
+  job is refused with a `400`.
 - They are treated as secrets: never logged, never echoed in a response or in the callback body.
 - They are sent on every attempt, but only to the origin (scheme, host, port) of `callback.url`:
   a redirect to another origin is followed without them.
