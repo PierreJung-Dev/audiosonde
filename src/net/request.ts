@@ -79,6 +79,11 @@ export interface SafeRequestOptions {
   readonly policy: AddressPolicy;
   readonly headers?: Record<string, string>;
   /**
+   * Headers meant for the requested origin only (scheme + host + port):
+   * dropped for good at the first redirect that leaves it.
+   */
+  readonly originHeaders?: Readonly<Record<string, string>>;
+  /**
    * Request body. A factory returning a fresh Readable makes large bodies
    * streamable AND re-sendable across 307/308 redirect hops.
    */
@@ -123,7 +128,7 @@ function issueRequest(url: URL, options: SafeRequestOptions): Promise<IncomingMe
       url,
       {
         method: options.method,
-        headers: { 'user-agent': USER_AGENT, ...options.headers },
+        headers: { 'user-agent': USER_AGENT, ...options.originHeaders, ...options.headers },
         lookup: makeGuardedLookup(options.policy),
         signal: options.signal,
       },
@@ -151,7 +156,8 @@ function issueRequest(url: URL, options: SafeRequestOptions): Promise<IncomingMe
  * Perform a guarded request, following redirects per the policy above.
  * Resolves with the final (non-3xx) response; the caller owns the stream.
  */
-export async function safeRequest(rawUrl: string, options: SafeRequestOptions): Promise<SafeResponse> {
+export async function safeRequest(rawUrl: string, initial: SafeRequestOptions): Promise<SafeResponse> {
+  let options = initial;
   let currentUrl = validateUrl(rawUrl, options.policy);
 
   for (let hop = 0; ; hop += 1) {
@@ -177,6 +183,8 @@ export async function safeRequest(rawUrl: string, options: SafeRequestOptions): 
     if (location === undefined || location.length === 0) {
       throw new RedirectError(`redirect (${status}) without a Location header`);
     }
-    currentUrl = validateUrl(new URL(location, currentUrl).href, options.policy);
+    const nextUrl = validateUrl(new URL(location, currentUrl).href, options.policy);
+    if (nextUrl.origin !== currentUrl.origin) options = { ...options, originHeaders: {} };
+    currentUrl = nextUrl;
   }
 }

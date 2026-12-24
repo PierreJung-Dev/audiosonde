@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { SIGNATURE_HEADER } from '../hmac.js';
 
 /**
  * v1 request schema for `POST /v1/jobs`.
@@ -60,6 +61,39 @@ export const peaksOutputSchema = z.object({
   bits: z.union([z.literal(8), z.literal(16)]).optional(),
 });
 
+const MAX_CALLBACK_HEADERS = 5;
+const CALLBACK_HEADERS_RULE =
+  `must be an object of at most ${MAX_CALLBACK_HEADERS} headers: distinct names "x-…" ` +
+  `(letters, digits, hyphens; ${SIGNATURE_HEADER} excluded), values of 1 to 1024 printable ASCII characters`;
+
+/**
+ * Extra headers for the callback POST, typically a gateway token: treat names
+ * and values as secrets. Hence ONE fixed message for every violation: zod's
+ * own per-key issues would echo the caller's names in the 400 response.
+ */
+const callbackHeaders = z.unknown().transform((input, ctx): Record<string, string> => {
+  const entries =
+    typeof input === 'object' && input !== null && !Array.isArray(input)
+      ? Object.entries(input).map(([name, value]) => [name.toLowerCase(), value as unknown] as const)
+      : null;
+  const valid =
+    entries !== null &&
+    entries.length <= MAX_CALLBACK_HEADERS &&
+    new Set(entries.map(([name]) => name)).size === entries.length &&
+    entries.every(
+      ([name, value]) =>
+        /^x-[a-z0-9-]{1,62}$/.test(name) &&
+        name !== SIGNATURE_HEADER &&
+        typeof value === 'string' &&
+        /^[\x20-\x7e]{1,1024}$/.test(value),
+    );
+  if (!valid) {
+    ctx.addIssue({ code: 'custom', message: CALLBACK_HEADERS_RULE });
+    return z.NEVER;
+  }
+  return Object.fromEntries(entries) as Record<string, string>;
+});
+
 export const jobRequestSchema = z.object({
   jobId: z.string().min(1),
   source: z.object({
@@ -78,7 +112,7 @@ export const jobRequestSchema = z.object({
       peaks: peaksOutputSchema.optional(),
     })
     .optional(),
-  callback: z.object({ url: httpUrl }),
+  callback: z.object({ url: httpUrl, headers: callbackHeaders.optional() }),
   limits: z
     .object({ timeoutMs: z.number().int().positive().optional() })
     .optional(),

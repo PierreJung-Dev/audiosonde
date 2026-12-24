@@ -70,4 +70,50 @@ describe('dispatchCallback', () => {
     expect(outcome).toMatchObject({ delivered: true, attempts: 1 });
     expect(caller.callbacks[0]?.body).toEqual({ jobId: 'j6' });
   });
+
+  describe('caller-provided headers', () => {
+    const headers = { 'x-gateway-token': 'gateway-secret' };
+    let otherOrigin: MockCaller;
+
+    beforeEach(async () => {
+      otherOrigin = new MockCaller();
+      await otherOrigin.start();
+    });
+
+    afterEach(async () => {
+      await otherOrigin.stop();
+    });
+
+    it('joins them to every attempt, next to the signature', async () => {
+      caller.callbackStatuses = [500, 200];
+      await dispatchCallback(caller.url('/callback'), { jobId: 'h1' }, { ...opts, headers });
+      expect(caller.callbacks).toHaveLength(2);
+      for (const received of caller.callbacks) {
+        expect(received.headers).toMatchObject(headers);
+        const signature = received.headers['x-audiosonde-signature'] as string;
+        expect(verifySignature([TEST_SECRET], received.rawBody, signature)).toEqual({ ok: true });
+      }
+    });
+
+    it('keeps them on a same-origin redirect', async () => {
+      caller.redirect('/moved', caller.url('/callback'), 307);
+      await dispatchCallback(caller.url('/moved'), { jobId: 'h2' }, { ...opts, headers });
+      expect(caller.callbacks[0]?.headers).toMatchObject(headers);
+    });
+
+    it('never sends them to another origin, but still delivers there', async () => {
+      caller.redirect('/away', otherOrigin.url('/callback'), 308);
+      const outcome = await dispatchCallback(caller.url('/away'), { jobId: 'h3' }, { ...opts, headers });
+      expect(outcome.delivered).toBe(true);
+      expect(otherOrigin.callbacks[0]?.headers).not.toHaveProperty('x-gateway-token');
+    });
+
+    it('does not restore them when the chain comes back', async () => {
+      caller.redirect('/away', otherOrigin.url('/back'), 307);
+      otherOrigin.redirect('/back', caller.url('/callback'), 307);
+      const outcome = await dispatchCallback(caller.url('/away'), { jobId: 'h4' }, { ...opts, headers });
+      expect(outcome.delivered).toBe(true);
+      expect(caller.callbacks[0]?.headers).not.toHaveProperty('x-gateway-token');
+    });
+  });
 });

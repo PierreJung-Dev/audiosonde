@@ -68,7 +68,8 @@ X-Audiosonde-Signature: t=<unix-seconds>,v1=<hex(hmac_sha256(secret, `${t}.${raw
     }
   },
   "callback": {
-    "url": "https://api.example.com/jobs/audiosonde-callback"
+    "url": "https://api.example.com/jobs/audiosonde-callback",
+    "headers": { "x-gateway-token": "…" }    // optional, see "Callback headers"
   },
   "limits": { "timeoutMs": 600000 }          // optional overall cap (engine clamps to its max)
 }
@@ -130,6 +131,19 @@ for jobs stuck in `processing`).
 
 `"partial"`: some analyzers succeeded, some failed — `result` carries the successes, `errors`
 the failures. Callers decide whether to retry the whole job.
+
+### Callback headers
+
+`callback.headers` (optional) adds headers to the callback POST, for example a token that a
+gateway in front of the caller requires.
+
+- At most 5 headers. Names start with `x-` (letters, digits, hyphens, 64 characters at most,
+  case-insensitive, no duplicates); values are 1 to 1024 printable ASCII characters.
+  `x-audiosonde-signature` is refused. Any violation is a `400`.
+- They are treated as secrets: never logged, never echoed in a response or in the callback body.
+- They are sent on every attempt, but only to the origin (scheme, host, port) of `callback.url`:
+  a redirect to another origin is followed without them.
+- They do not replace the signature, which callers must still verify.
 
 ## Error taxonomy
 
