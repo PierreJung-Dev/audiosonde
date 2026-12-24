@@ -42,13 +42,19 @@ describe('callback.headers', () => {
     await rm(tmpRoot, { recursive: true, force: true });
   });
 
-  function submit(headers: unknown): ReturnType<FastifyInstance['inject']> {
-    const payload = JSON.stringify({
+  function submit(
+    headers: unknown,
+    url = caller.url('/callback'),
+  ): ReturnType<FastifyInstance['inject']> {
+    return submitRaw(JSON.stringify({
       jobId: 'job-1',
       source: { url: caller.url('/good.wav') },
       analyses: ['noop'],
-      callback: { url: caller.url('/callback'), headers },
-    });
+      callback: { url, headers },
+    }));
+  }
+
+  function submitRaw(payload: string): ReturnType<FastifyInstance['inject']> {
     return app.inject({
       method: 'POST',
       url: '/v1/jobs',
@@ -82,6 +88,34 @@ describe('callback.headers', () => {
     await app.close();
     expect(logs).toContain('CALLBACK_FAILED');
     expectNoLeak(logs);
+  });
+
+  it.each(['http://callback.invalid/cb', 'http://10.0.0.1/cb', 'http://localhost.invalid/cb', 'ftp://callback.invalid/cb'])(
+    '400 when they would travel in clear or the URL is invalid: %s',
+    async (url) => {
+      const res = await submit({ [NAME]: VALUE }, url);
+      expect(res.statusCode).toBe(400);
+      expectNoLeak(res.body);
+      expectNoLeak(logs);
+    },
+  );
+
+  it('202 over https, and over http when there is no header to protect', async () => {
+    expect((await submit({ [NAME]: VALUE }, 'https://callback.invalid/cb')).statusCode).toBe(202);
+    expect((await submit(undefined, 'http://callback.invalid/cb')).statusCode).toBe(202);
+    expect((await submit({}, 'http://callback.invalid/cb')).statusCode).toBe(202);
+  });
+
+  it('a JSON key repeated verbatim is accepted, the last one wins', async () => {
+    const payload = JSON.stringify({
+      jobId: 'job-1',
+      source: { url: caller.url('/good.wav') },
+      analyses: ['noop'],
+      callback: { url: caller.url('/callback'), headers: { [NAME]: 'LAST' } },
+    }).replace(`"${NAME}":"LAST"`, `"${NAME}":"first","${NAME}":"last"`);
+    expect((await submitRaw(payload)).statusCode).toBe(202);
+    await caller.waitForCallbacks(1);
+    expect(caller.callbacks[0]?.headers[NAME]).toBe('last');
   });
 
   it.each([
