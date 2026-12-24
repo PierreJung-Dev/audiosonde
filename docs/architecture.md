@@ -83,6 +83,16 @@ same process, so they are conservative upper bounds; every job completed `done`,
 | 2 | ~540 MB | 1 GB |
 | 4 (default) | ~710 MB | 2 GB |
 
+Cross-check on the Docker image (cgroup of the whole container, subprocesses and page cache
+included; Linux amd64, 2 vCPU, 4-minute 69 MB 24-bit wav, MP3 output, all six analyzers):
+
+| State | Container memory | Wall clock |
+|---|---|---|
+| idle, freshly started | ~35 MB | — |
+| 1 job | 363 MB peak | 39 s (~41 CPU-seconds) |
+| 2 concurrent jobs | 597 MB peak | 53 s (~41 CPU-seconds each) |
+| idle, after jobs | 175–320 MB | — |
+
 - **Add the subprocesses**: each running job drives at most one
   ffmpeg/ffprobe/audiowaveform at a time (typically 50–150 MB each) — they count against
   the container's memory limit even though they are outside the node RSS above.
@@ -108,7 +118,8 @@ same process, so they are conservative upper bounds; every job completed `done`,
   default, `METRICS_ENABLED=false` to disable — aggregate counters only, see contract).
 - **Graceful shutdown**: SIGTERM/SIGINT stop the listener and drain in-flight jobs
   (callback delivery + tmp cleanup included) before exit. Platform grace periods are
-  typically shorter than a worst-case job — whatever is still running at SIGKILL is lost,
+  typically shorter than a worst-case job (about 13 min with default limits: 10 min of
+  processing, then up to 2 min 45 s of callback retries) — whatever is still running at SIGKILL is lost,
   per the durability model.
 - **Durability is best-effort**: processing is in-memory between `202` and callback; a crash or
   restart drops in-flight jobs silently (no persistence by design). Callers own reconciliation

@@ -169,11 +169,36 @@ Then run the [quickstart smoke test](#2-submit-a-signed-job) against
 
 ### Railway
 
-1. New project → **Deploy from GitHub repo** — Railway detects the Dockerfile and builds it.
-2. Variables: add `AUDIOSONDE_SECRET` (e.g. `openssl rand -hex 32`).
-3. Settings → Health check path: `/readyz`.
-4. Settings → Networking → Generate domain; pick a plan/limits per the sizing above
-   (Railway bills by usage; pin **Serverless/app sleeping off** — in-memory jobs).
+The service is described in [`.railway/railway.ts`](.railway/railway.ts)
+([Infrastructure as Code](https://docs.railway.com/infrastructure-as-code); `railway.json` is
+deprecated and unavailable to new services): Dockerfile build, `/readyz` health check, one
+replica in Amsterdam, always restarted, never put to sleep, 2 jobs at a time within 2 vCPU /
+1 GB. Deploying a fork? Change the repository in that file first.
+
+1. Install the [Railway CLI](https://docs.railway.com/cli), then `pnpm install`,
+   `railway login` and `railway link` (create an empty project first).
+2. Preview, then apply — `plan` only reads:
+
+   ```bash
+   railway config plan
+   ```
+
+   ```bash
+   railway config apply
+   ```
+
+3. `AUDIOSONDE_SECRET` is generated on the first apply: copy it from the service's Variables
+   to your caller.
+4. Settings → Networking → **Generate domain** (not managed by the file), then run the
+   [quickstart smoke test](#2-submit-a-signed-job) against it.
+
+**Shutdown.** Railway leaves 0 s between SIGTERM and SIGKILL by default, which would drop
+in-flight jobs on every deploy. The file sets `drainingSeconds: 780`: a worst-case job
+(`JOB_TIMEOUT_MS`, 10 min) plus the callback retries. Raise it if you raise `JOB_TIMEOUT_MS`.
+
+**Cost.** Railway bills actual usage, so an idle engine mostly costs its resident memory. The
+CPU/RAM limits are a ceiling, not a budget: set a usage limit on the workspace too, knowing
+that reaching a hard limit takes the service offline.
 
 ### Configuration
 
