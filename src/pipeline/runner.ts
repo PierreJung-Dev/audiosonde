@@ -8,7 +8,7 @@ import { ALGO_VERSIONS, analyzersFor } from '../analyzers/registry.js';
 import type { Analyzer, AnalyzerContext } from '../analyzers/types.js';
 import { publicAddressPolicy, type AddressPolicy } from '../net/ssrf.js';
 import { probeFile, type ProbeData } from '../media/probe.js';
-import { measureLoudness, type LoudnessMeasurement } from '../media/loudness.js';
+import { measureLoudness, normalizationTargets, type TargetedMeasurement } from '../media/loudness.js';
 import { decodePcmWindow, type PcmWindow } from '../media/pcm.js';
 import { ENGINE_VERSION } from '../version.js';
 import type { Metrics } from '../metrics.js';
@@ -143,7 +143,7 @@ export class JobRunner {
       log.info({ bytes: fetched.bytes, container: fetched.container, downloadMs }, 'source fetched');
 
       let probePromise: Promise<ProbeData> | undefined;
-      let loudnessPromise: Promise<LoudnessMeasurement> | undefined;
+      let loudnessPromise: Promise<TargetedMeasurement> | undefined;
       let pcmPromise: Promise<PcmWindow> | undefined;
       const getProbe = (): Promise<ProbeData> =>
         (probePromise ??= probeFile(sourcePath, {
@@ -161,11 +161,15 @@ export class JobRunner {
         policy: this.policy,
         probe: getProbe,
         measureLoudness: () =>
-          (loudnessPromise ??= measureLoudness(sourcePath, {
-            ffmpegPath: this.config.binaries.ffmpeg,
-            timeoutMs: this.config.analyzerTimeoutMs,
-            signal,
-          })),
+          (loudnessPromise ??= measureLoudness(
+            sourcePath,
+            {
+              ffmpegPath: this.config.binaries.ffmpeg,
+              timeoutMs: this.config.analyzerTimeoutMs,
+              signal,
+            },
+            normalizationTargets(job),
+          )),
         pcmWindow: () =>
           (pcmPromise ??= (async (): Promise<PcmWindow> => {
             const probe = await getProbe();

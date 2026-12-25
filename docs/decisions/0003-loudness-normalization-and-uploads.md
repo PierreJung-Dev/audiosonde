@@ -13,10 +13,11 @@ that needed explicit choices, verified by re-measuring normalized output.
 1. **Normalization is two-pass `loudnorm`, linear mode, with the first pass run against
    the REAL targets.** `input_*` measurements are target-independent, but `target_offset`
    is not: feeding a defaults-measured offset into a `I=-16` second pass left the output
-   0.6+ LU off target. The transcode analyzer therefore runs its own measurement with
-   `I=<targetLufs>:TP=-1.5:LRA=11` and passes that `target_offset` through. The shared
-   memoized measurement (defaults) still serves the `loudness` analyzer. Cost: one extra
-   decode pass per normalized transcode; revisit in M6 if it matters.
+   0.6+ LU off target. The job's single memoized measurement therefore runs with
+   `I=<targetLufs>:TP=-1.5:LRA=11` when the job normalizes, and with the defaults
+   otherwise: `input_*` serves the `loudness` analyzer, `target_offset` the second pass.
+   (Until 2026-12 `transcode` measured again on its own: one more full decode, about a quarter
+   of the CPU of a job.)
 2. **Fixed second-pass constants: `TP=-1.5 dBTP`, `LRA=11`** (streaming-platform
    conventions). Only `I` is caller-controlled (`targetLufs`). Changing these would change
    output audio → `algoVersion` bump.

@@ -1,12 +1,14 @@
 import { execa } from 'execa';
 import { JobFailure } from '../errors.js';
+import type { JobRequest } from '../schema/job.js';
 
 /**
  * EBU R128 measurement via ffmpeg's `loudnorm` filter (measurement pass:
  * decode to null muxer, parse the JSON block the filter prints on stderr).
  * The `input_*` fields are properties of the INPUT only — they do not depend
- * on normalization targets — so one memoized measurement per job serves both
- * the `loudness` analyzer and `transcode`'s two-pass normalization.
+ * on normalization targets — so one memoized measurement per job, run with the
+ * job's targets, serves both the `loudness` analyzer and `transcode`'s
+ * two-pass normalization (see docs/decisions/0003).
  */
 
 export interface LoudnessMeasurement {
@@ -59,8 +61,8 @@ export interface LoudnormTargets {
 export interface TargetedMeasurement extends LoudnessMeasurement {
   /**
    * loudnorm's `target_offset` for THESE targets — the residual gain the
-   * second pass must apply on top of the linear gain. Target-dependent,
-   * which is why normalization runs its own measurement pass.
+   * second pass must apply on top of the linear gain. Target-dependent: only
+   * meaningful for the targets the measurement ran with.
    */
   readonly targetOffset: number | null;
 }
@@ -102,24 +104,27 @@ function toMeasurement(json: Record<string, string>): LoudnessMeasurement {
   };
 }
 
-/** Measurement with loudnorm's default targets (the `loudness` analyzer). */
+/** Streaming-platform conventions; only `I` is the caller's (docs/decisions/0003). */
+const TRUE_PEAK_CEILING = -1.5;
+const TARGET_LRA = 11;
+
+/** What the job normalizes its derivative to; null when it does not normalize. */
+export function normalizationTargets(job: JobRequest): LoudnormTargets | null {
+  const targetLufs = job.analyses.includes('transcode') ? job.outputs?.transcode?.targetLufs : undefined;
+  return targetLufs === undefined ? null : { I: targetLufs, TP: TRUE_PEAK_CEILING, LRA: TARGET_LRA };
+}
+
+/**
+ * Measure the source, with loudnorm's default targets when `targets` is null.
+ * A normalizing second pass needs the measurement made with its own targets.
+ */
 export async function measureLoudness(
   path: string,
   options: MeasureOptions,
-): Promise<LoudnessMeasurement> {
-  return toMeasurement(await runMeasurement(path, 'loudnorm=print_format=json', options));
-}
-
-/** First pass of two-pass normalization: measured against the REAL targets. */
-export async function measureLoudnessWithTargets(
-  path: string,
-  targets: LoudnormTargets,
-  options: MeasureOptions,
+  targets: LoudnormTargets | null = null,
 ): Promise<TargetedMeasurement> {
-  const json = await runMeasurement(
-    path,
-    `loudnorm=I=${targets.I}:TP=${targets.TP}:LRA=${targets.LRA}:print_format=json`,
-    options,
-  );
+  const filter =
+    targets === null ? 'loudnorm=' : `loudnorm=I=${targets.I}:TP=${targets.TP}:LRA=${targets.LRA}:`;
+  const json = await runMeasurement(path, `${filter}print_format=json`, options);
   return { ...toMeasurement(json), targetOffset: finiteOrNull(json['target_offset']) };
 }

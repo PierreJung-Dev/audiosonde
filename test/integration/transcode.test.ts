@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
@@ -141,6 +141,45 @@ describe('loudness + transcode via full pipeline', () => {
     const remeasured = await measureLoudness(artifact, TOOL_OPTS);
     expect(remeasured.inputI).not.toBeNull();
     expect(Math.abs((remeasured.inputI ?? 0) - target)).toBeLessThanOrEqual(0.5);
+  });
+
+  it('loudness + normalized transcode measure the source only once', async () => {
+    // An ffmpeg that logs its arguments: each measurement decodes the whole source.
+    const log = join(scratch, 'ffmpeg.log');
+    const ffmpeg = join(scratch, 'ffmpeg-logged');
+    await writeFile(ffmpeg, `#!/bin/sh\necho "$*" >> '${log}'\nexec ffmpeg "$@"\n`);
+    await chmod(ffmpeg, 0o755);
+    const logged = buildServer({
+      config: { ...config, binaries: { ...config.binaries, ffmpeg } },
+      loggerEnabled: false,
+      resolveBinaries: fakeResolveBinaries,
+      addressPolicy: loopbackAllowedPolicy,
+      tmpRoot,
+      callbackBaseDelayMs: 1,
+    });
+    try {
+      const payload = JSON.stringify({
+        jobId: 'tc-once',
+        source: { url: caller.url('/noise.wav') },
+        analyses: ['loudness', 'transcode'],
+        outputs: { transcode: { putUrl: caller.url('/artifacts/once.mp3'), format: 'mp3', bitrateKbps: 192, targetLufs: -14 } },
+        callback: { url: caller.url('/callback') },
+      });
+      const headers = { 'content-type': 'application/json', 'x-audiosonde-signature': signPayload(TEST_SECRET, payload) };
+      expect((await logged.inject({ method: 'POST', url: '/v1/jobs', headers, payload })).statusCode).toBe(202);
+      await caller.waitForCallbacks(1, 30_000);
+    } finally {
+      await logged.close();
+    }
+
+    const cb = caller.callbacks[0];
+    expect(cb?.body['status']).toBe('done');
+    // Same values as a measurement with loudnorm's default targets.
+    const alone = await measureLoudness(fixturePath(FIXTURES.noiseWav), TOOL_OPTS);
+    const { loudness } = cb?.body['result'] as { loudness: { integratedLufs: number; truePeakDbtp: number; loudnessRange: number } };
+    expect(loudness).toEqual({ integratedLufs: alone.inputI, truePeakDbtp: alone.inputTp, loudnessRange: alone.inputLra });
+    const runs = (await readFile(log, 'utf8')).trim().split('\n');
+    expect(runs.filter((args) => args.includes('print_format=json'))).toHaveLength(1);
   });
 
   it('opus without normalization: decodes, normalizedToLufs null', async () => {
