@@ -16,7 +16,7 @@ that needed explicit choices, verified by re-measuring normalized output.
    0.6+ LU off target. The job's single memoized measurement therefore runs with
    `I=<targetLufs>:TP=-1.5:LRA=11` when the job normalizes, and with the defaults
    otherwise: `input_*` serves the `loudness` analyzer, `target_offset` the second pass.
-   (Until 2026-12 `transcode` measured again on its own: one more full decode, about 18 %
+   (Until 2026-12 `transcode` measured again on its own: one more full decode, about a quarter
    of the CPU of a job.)
 2. **Fixed second-pass constants: `TP=-1.5 dBTP`, `LRA=11`** (streaming-platform
    conventions). Only `I` is caller-controlled (`targetLufs`). Changing these would change
