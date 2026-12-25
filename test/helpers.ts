@@ -4,7 +4,7 @@ import type { Config } from '../src/config.js';
 import type { AnalyzerContext } from '../src/analyzers/types.js';
 import type { SniffedContainer } from '../src/pipeline/sniff.js';
 import { probeFile, type ProbeData } from '../src/media/probe.js';
-import { measureLoudness, type LoudnessMeasurement } from '../src/media/loudness.js';
+import { measureLoudness, type TargetedMeasurement } from '../src/media/loudness.js';
 import { decodePcmWindow, type PcmWindow } from '../src/media/pcm.js';
 import { publicAddressPolicy, type AddressPolicy } from '../src/net/ssrf.js';
 
@@ -52,7 +52,7 @@ export function makeAnalyzerContext(
   const config: Config = { ...testConfig, analyzerTimeoutMs: 30_000, ...overrides.config };
   const signal = new AbortController().signal;
   let probeMemo: Promise<ProbeData> | undefined;
-  let loudnessMemo: Promise<LoudnessMeasurement> | undefined;
+  let loudnessMemo: Promise<TargetedMeasurement> | undefined;
   let pcmMemo: Promise<PcmWindow> | undefined;
   const getProbe = (): Promise<ProbeData> =>
     (probeMemo ??= probeFile(sourcePath, {

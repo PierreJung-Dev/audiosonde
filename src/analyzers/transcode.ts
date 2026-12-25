@@ -1,7 +1,7 @@
 import { execa } from 'execa';
 import { join } from 'node:path';
 import { JobFailure } from '../errors.js';
-import { measureLoudnessWithTargets } from '../media/loudness.js';
+import { normalizationTargets } from '../media/loudness.js';
 import { uploadArtifact } from '../pipeline/upload.js';
 import type { Analyzer, AnalyzerContext } from './types.js';
 
@@ -25,10 +25,6 @@ export interface TranscodeResult {
 /** Content types sent on the signed PUT (documented in the contract). */
 const CONTENT_TYPES = { mp3: 'audio/mpeg', opus: 'audio/ogg' } as const;
 
-/** loudnorm second-pass constants (see docs/decisions/0003). */
-const TRUE_PEAK_CEILING = -1.5;
-const TARGET_LRA = 11;
-
 export const transcodeAnalyzer: Analyzer = {
   name: 'transcode',
   algoVersion: 1,
@@ -46,15 +42,11 @@ export const transcodeAnalyzer: Analyzer = {
 
     const args: string[] = ['-y', '-v', 'error', '-i', ctx.sourcePath, '-vn'];
 
-    if (output.targetLufs !== undefined) {
-      // Two-pass loudnorm: the first pass must run with the REAL targets so
-      // its target_offset is valid for the second (see docs/decisions/0003).
-      const targets = { I: output.targetLufs, TP: TRUE_PEAK_CEILING, LRA: TARGET_LRA };
-      const m = await measureLoudnessWithTargets(ctx.sourcePath, targets, {
-        ffmpegPath: ctx.config.binaries.ffmpeg,
-        timeoutMs: ctx.config.analyzerTimeoutMs,
-        signal: ctx.signal,
-      });
+    const targets = normalizationTargets(ctx.job);
+    if (targets !== null) {
+      // Two-pass loudnorm: the shared measurement ran with these targets, so
+      // its target_offset is valid here (see docs/decisions/0003).
+      const m = await ctx.measureLoudness();
       if (m.inputI === null || m.inputTp === null || m.inputLra === null || m.inputThresh === null) {
         throw new JobFailure(
           'ANALYSIS_FAILED',
